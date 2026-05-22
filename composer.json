@@ -1,0 +1,26 @@
+{
+  "name": "shopperlabs/react-starter-kit",
+  "description": "An Inertia + React 19 storefront starter kit for Shopper, featuring product browsing, cart, checkout, Stripe payment and order management.",
+  "keywords": [
+    "shopper",
+    "react",
+    "inertia",
+    "e-commerce",
+    "storefront",
+    "starter-kit",
+    "laravel"
+  ],
+  "license": "MIT",
+  "authors": [
+    {
+      "name": "Arthur Monney",
+      "email": "arthur@shopperlabs.co"
+    }
+  ],
+  "extra": {
+    "shopper": {
+      "name": "React Starter Kit",
+      "description": "An Inertia + React 19 storefront with Tailwind CSS v4, Wayfinder routes, multi-currency zones, cart, checkout, Stripe payment and order management."
+    }
+  }
+}

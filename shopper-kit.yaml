@@ -1,0 +1,61 @@
+name: 'Shopper React Starter Kit'
+description: 'An Inertia + React 19 storefront with Tailwind CSS v4, Wayfinder routes, and Stripe checkout for Shopper.'
+version: 1.0.0
+author: shopperlabs
+url: https://github.com/shopperlabs/react-starter-kit
+shopper: ^2.9
+php: ^8.4
+laravel: ^12.0|^13.0
+
+dependencies:
+  - inertiajs/inertia-laravel: ^3.0
+  - laravel/fortify: ^1.37
+  - laravel/wayfinder: ^0.1.14
+  - shopper/stripe: ^2.9
+  - spatie/laravel-typescript-transformer: ^3.2
+
+dev_dependencies:
+  - laravel/boost: ^2.4
+  - laravel/pao: ^1.0.6
+
+export_paths:
+  - app/Actions
+  - app/Concerns
+  - app/DTO
+  - app/Http
+  - app/Models
+  - app/Providers
+  - app/Traits
+  - app/CheckoutSession.php
+  - app/helpers.php
+  - bootstrap/app.php
+  - bootstrap/providers.php
+  - config/fortify.php
+  - config/inertia.php
+  - config/shopper/models.php
+  - database/factories/UserFactory.php
+  - database/migrations/2025_08_14_170933_add_two_factor_columns_to_users_table.php
+  - resources/views/app.blade.php
+  - resources/css
+  - resources/js/components
+  - resources/js/hooks
+  - resources/js/layouts
+  - resources/js/lib
+  - resources/js/pages
+  - resources/js/types
+  - resources/js/app.tsx
+  - routes/web.php
+  - routes/settings.php
+  - package.json
+  - vite.config.ts
+  - tsconfig.json
+  - eslint.config.js
+  - .prettierrc
+  - components.json
+  - tests
+
+post_install:
+  - php artisan migrate
+  - php artisan storage:link
+  - npm install
+  - npm run build
