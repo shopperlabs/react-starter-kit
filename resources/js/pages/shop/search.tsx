@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import Container from '@/components/shop/container';
 import ProductCard from '@/components/shop/product-card';
 import { Input } from '@/components/ui/input';
+import { search as searchRoute } from '@/routes/shop';
 import type { Product } from '@/types/shop';
 
 type Paginated<T> = {
@@ -28,7 +29,7 @@ function ShopSearch({ query, products }: Props) {
     window.clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(() => {
       router.get(
-        '/search',
+        searchRoute.url(),
         { q: value },
         { preserveState: true, preserveScroll: true, replace: true },
       );

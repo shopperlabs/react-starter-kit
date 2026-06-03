@@ -3,20 +3,21 @@ description: 'An Inertia + React 19 storefront with Tailwind CSS v4, Wayfinder r
 version: 1.0.0
 author: shopperlabs
 url: https://github.com/shopperlabs/react-starter-kit
+
 shopper: ^2.9
 php: ^8.4
 laravel: ^12.0|^13.0
 
 dependencies:
-  - inertiajs/inertia-laravel: ^3.0
-  - laravel/fortify: ^1.37
-  - laravel/wayfinder: ^0.1.14
-  - shopper/stripe: ^2.9
-  - spatie/laravel-typescript-transformer: ^3.2
+  inertiajs/inertia-laravel: ^3.0
+  laravel/fortify: ^1.37
+  laravel/wayfinder: ^0.1.14
+  shopper/stripe: ^2.9
+  spatie/laravel-typescript-transformer: ^3.2
 
 dev_dependencies:
-  - laravel/boost: ^2.4
-  - laravel/pao: ^1.0.6
+  laravel/boost: ^2.4
+  laravel/pao: ^1.0.6
 
 export_paths:
   - app/Actions

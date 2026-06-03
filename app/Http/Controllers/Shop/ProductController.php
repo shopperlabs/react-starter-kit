@@ -18,9 +18,8 @@ final class ProductController extends Controller
     public function index(Request $request): Response
     {
         $query = Product::query()
-            ->scopes('publish')
-            ->with(['media', 'brand'])
-            ->withCurrentPrices();
+            ->scopes(['publish', 'withCurrentPrices'])
+            ->with(['media', 'brand']);
 
         $search = (string) $request->string('search', '');
 
@@ -82,6 +81,13 @@ final class ProductController extends Controller
         } else {
             $product->setAttribute('real_stock', $product->getStock());
             $product->append('stock');
+        }
+
+        if (filled($product->description)) {
+            $product->setAttribute(
+                'description',
+                str($product->description)->sanitizeHtml()->toString(),
+            );
         }
 
         return Inertia::render('shop/product', [
