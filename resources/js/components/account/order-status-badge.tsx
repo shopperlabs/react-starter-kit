@@ -21,10 +21,10 @@ const colorMap: Record<string, string> = {
     'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
   cancelled: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
   failed: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
-  refunded: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300',
+  refunded: 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300',
   partially_paid:
     'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
-  voided: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300',
+  voided: 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300',
   returned:
     'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300',
 };
@@ -37,7 +37,7 @@ type Props = {
 export default function OrderStatusBadge({ status }: Props) {
   const classes =
     colorMap[status] ??
-    'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300';
+    'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300';
   const label = status
     .toString()
     .split('_')

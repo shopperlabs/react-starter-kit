@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import AddressController from '@/actions/App/Http/Controllers/Account/AddressController';
 import { AddressType, type Address } from '@/types/shop';
 
 type CountryOption = { id: number; name: string; cca2: string };
@@ -100,20 +101,22 @@ function AccountAddresses({ addresses, countries }: Props) {
       },
     };
     if (editing) {
-      form.patch(`/account/addresses/${editing.id}`, opts);
+      form.patch(AddressController.update.url(editing.id), opts);
     } else {
-      form.post('/account/addresses', opts);
+      form.post(AddressController.store.url(), opts);
     }
   }
 
   function destroy(address: Address): void {
     if (!window.confirm('Do you really want to delete this address?')) return;
-    router.delete(`/account/addresses/${address.id}`, { preserveScroll: true });
+    router.delete(AddressController.destroy.url(address.id), {
+      preserveScroll: true,
+    });
   }
 
   function setDefaultShipping(address: Address): void {
     router.patch(
-      `/account/addresses/${address.id}/default-shipping`,
+      AddressController.setDefaultShipping.url(address.id),
       {},
       { preserveScroll: true },
     );
@@ -121,7 +124,7 @@ function AccountAddresses({ addresses, countries }: Props) {
 
   function setDefaultBilling(address: Address): void {
     router.patch(
-      `/account/addresses/${address.id}/default-billing`,
+      AddressController.setDefaultBilling.url(address.id),
       {},
       { preserveScroll: true },
     );

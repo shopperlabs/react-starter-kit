@@ -9,6 +9,7 @@ use App\Actions\Fortify\ResetUserPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -18,17 +19,11 @@ use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         $this->configureActions();
@@ -90,6 +85,25 @@ class FortifyServiceProvider extends ServiceProvider
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
+        });
+
+        RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
+
+        $this->throttleGuestAuthRoutes();
+    }
+
+    /**
+     * Throttle the guest registration and password reset endpoints, which
+     * Fortify leaves unthrottled by default.
+     */
+    private function throttleGuestAuthRoutes(): void
+    {
+        $this->app->booted(function (): void {
+            $routes = Route::getRoutes();
+
+            foreach (['register.store', 'password.email', 'password.update'] as $name) {
+                $routes->getByName($name)?->middleware('throttle:auth');
+            }
         });
     }
 }

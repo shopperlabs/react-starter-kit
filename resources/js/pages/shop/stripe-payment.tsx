@@ -33,10 +33,10 @@ function StripePayment({
       <Head title="Complete your payment" />
 
       <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:px-8">
-        <h1 className="font-heading text-2xl font-semibold text-gray-900 dark:text-white">
+        <h1 className="font-heading text-2xl font-semibold text-zinc-900 dark:text-white">
           Complete your payment
         </h1>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
           Order <span className="font-mono">{order.number}</span>
         </p>
 
