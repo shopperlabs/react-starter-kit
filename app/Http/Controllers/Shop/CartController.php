@@ -56,10 +56,9 @@ final class CartController extends Controller
 
         $this->invalidateCheckoutSession();
 
-        return back()->with('flash', [
-            'type' => 'success',
-            'message' => __('Product added to cart!'),
-        ]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Product added to cart!')]);
+
+        return back();
     }
 
     public function update(Request $request, int $line): RedirectResponse
