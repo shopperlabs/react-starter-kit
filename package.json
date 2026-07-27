@@ -46,7 +46,7 @@
     "@radix-ui/react-toggle": "^1.1.2",
     "@radix-ui/react-toggle-group": "^1.1.2",
     "@radix-ui/react-tooltip": "^1.1.8",
-    "@shopperlabs/shopper-types": "^2.9.0",
+    "@shopperlabs/shopper-types": "^2.11.1",
     "@stripe/react-stripe-js": "^3.1.1",
     "@stripe/stripe-js": "^4.10.0",
     "@tailwindcss/vite": "^4.1.11",
