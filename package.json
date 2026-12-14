@@ -41,7 +41,7 @@
     "@radix-ui/react-separator": "^1.1.2",
     "@radix-ui/react-slot": "^1.2.3",
     "@radix-ui/react-tooltip": "^1.1.8",
-    "@shopperlabs/shopper-types": "^3.0.0-rc.10",
+    "@shopperlabs/shopper-types": "^3.0.0-rc.11",
     "@stripe/react-stripe-js": "^6.12.0",
     "@stripe/stripe-js": "^9.17.0",
     "@tailwindcss/vite": "^4.1.11",

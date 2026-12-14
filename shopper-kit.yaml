@@ -7,7 +7,7 @@ preview: ''
 docs: 'https://github.com/shopperlabs/react-starter-kit/blob/3.x/README.md'
 stack: [react, inertia, typescript]
 
-shopper: ^3.0.0-rc.10
+shopper: ^3.0.0-rc.12
 php: ^8.3
 laravel: ^12.71|^13.40
 
@@ -58,7 +58,7 @@ dependencies:
   inertiajs/inertia-laravel: ^3.0
   laravel/fortify: ^1.37
   laravel/wayfinder: ^0.1.22
-  shopper/stripe: ^3.0.0-rc.10
+  shopper/stripe: ^3.0.0-rc.12
   spatie/laravel-typescript-transformer: ^3.2
 
 dev_dependencies:
