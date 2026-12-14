@@ -15,11 +15,18 @@ final class CheckoutSuccessController extends Controller
     {
         abort_unless($order->customer_id === auth()->id(), 403);
 
-        session()->forget(['stripe_payment', 'stripe_order_number', 'checkout_cart_id', \App\CheckoutSession::KEY]);
-        resolve(\Shopper\Cart\CartSessionManager::class)->forget();
-
         return Inertia::render('shop/checkout-success', [
-            'order' => $order,
+            'order' => [
+                'id' => $order->id,
+                'number' => $order->number,
+                'price_amount' => $order->price_amount,
+                'currency_code' => $order->currency_code,
+                'status' => $order->status->getLabel(),
+                'payment_status' => $order->payment_status->getLabel(),
+                // The provider has not confirmed the payment yet (webhook pending).
+                'awaiting_payment' => $order->isAwaitingPayment()
+                    && ($order->paymentMethod?->driver ?? 'manual') !== 'manual',
+            ],
         ]);
     }
 }

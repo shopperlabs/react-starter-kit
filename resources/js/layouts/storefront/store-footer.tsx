@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import BrandIcon from '@/components/shop/brand-icon';
+import BrandLogo from '@/components/shop/brand-logo';
 import BrandReact from '@/components/shop/brand-react';
 import BrandShopper from '@/components/shop/brand-shopper';
 import Container from '@/components/shop/container';
@@ -7,13 +7,11 @@ import ZoneSelector from '@/components/shop/zone-selector';
 import { dashboard, home, login, register } from '@/routes';
 import { orders as accountOrders } from '@/routes/account';
 import * as shop from '@/routes/shop';
-import type { NavCategory } from '@/types/shop';
 
 export default function StoreFooter() {
   const page = usePage();
   const currentYear = new Date().getFullYear();
-  const footerCategories = (page.props.shop?.footer_categories ??
-    []) as NavCategory[];
+  const footerCategories = page.props.shop.footer_categories;
   const user = page.props.auth?.user;
 
   return (
@@ -29,7 +27,7 @@ export default function StoreFooter() {
           <div>
             <div className="max-w-sm">
               <Link href={home.url()}>
-                <BrandIcon className="h-10 w-auto fill-current text-black dark:text-white" />
+                <BrandLogo />
               </Link>
               <p className="mt-8 text-sm/6 text-zinc-600 dark:text-zinc-400">
                 Build modern, scalable online stores. It includes essential

@@ -12,9 +12,8 @@ use App\Http\Controllers\Shop\CollectionController;
 use App\Http\Controllers\Shop\HomeController;
 use App\Http\Controllers\Shop\ProductController;
 use App\Http\Controllers\Shop\SearchController;
-use App\Http\Controllers\Shop\StripePaymentController;
 use App\Http\Controllers\Shop\ZoneController;
-use App\Http\Controllers\StripeWebhookController;
+use App\Http\Controllers\StripeReturnController;
 use Illuminate\Support\Facades\Route;
 
 // Storefront
@@ -24,36 +23,32 @@ Route::get('shop/{product:slug}', [ProductController::class, 'show'])->name('sho
 Route::get('categories', [CategoryController::class, 'index'])->name('shop.categories');
 Route::get('categories/{category:slug}', [CategoryController::class, 'show'])->name('shop.category');
 Route::get('collections/{collection:slug}', [CollectionController::class, 'show'])->name('shop.collection');
-Route::get('search', SearchController::class)->middleware('throttle:30,1')->name('shop.search');
+Route::get('search', SearchController::class)->middleware('throttle:30,1,search')->name('shop.search');
 
 // Cart
 Route::get('cart', [CartController::class, 'index'])->name('shop.cart');
-Route::middleware('throttle:60,1')->group(function (): void {
+Route::middleware('throttle:60,1,cart')->group(function (): void {
     Route::post('cart', [CartController::class, 'add'])->name('shop.cart.add');
     Route::patch('cart/{line}', [CartController::class, 'update'])->name('shop.cart.update');
     Route::delete('cart/{line}', [CartController::class, 'destroy'])->name('shop.cart.destroy');
     Route::delete('cart', [CartController::class, 'clear'])->name('shop.cart.clear');
+    Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->name('shop.cart.coupon.apply');
+    Route::delete('cart/coupon/{code}', [CartController::class, 'removeCoupon'])->name('shop.cart.coupon.remove');
 });
 
 // Zone
-Route::patch('zone', [ZoneController::class, 'update'])->middleware('throttle:30,1')->name('shop.zone.update');
+Route::patch('zone', [ZoneController::class, 'update'])->middleware('throttle:30,1,zone')->name('shop.zone.update');
 
 // Checkout
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('checkout', [CheckoutController::class, 'index'])->name('shop.checkout.index');
     Route::post('checkout/shipping-address', [CheckoutController::class, 'saveShippingAddress'])->name('shop.checkout.shipping-address');
     Route::post('checkout/shipping-option', [CheckoutController::class, 'saveShippingOption'])->name('shop.checkout.shipping-option');
-    Route::post('checkout/prepare-payment', [CheckoutController::class, 'preparePayment'])->name('shop.checkout.prepare-payment');
-    Route::post('checkout/place-order', [CheckoutController::class, 'placeOrder'])->name('shop.checkout.place-order');
-    Route::get('checkout/stripe-return', [CheckoutController::class, 'stripeReturn'])->name('shop.checkout.stripe-return');
-    Route::get('checkout/payment/{number}', StripePaymentController::class)->name('shop.checkout.stripe');
+    Route::post('checkout/prepare-payment', [CheckoutController::class, 'preparePayment'])->middleware('throttle:10,1,prepare-payment')->name('shop.checkout.prepare-payment');
+    Route::post('checkout/place-order', [CheckoutController::class, 'placeOrder'])->middleware('throttle:10,1,place-order')->name('shop.checkout.place-order');
+    Route::get('checkout/stripe-return', StripeReturnController::class)->name('shop.checkout.stripe-return');
     Route::get('checkout/success/{order}', CheckoutSuccessController::class)->name('shop.checkout.success');
 });
-
-// Webhooks
-Route::post('webhooks/stripe', StripeWebhookController::class)
-    ->middleware('throttle:60,1')
-    ->name('webhooks.stripe');
 
 // Account
 Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->group(function (): void {

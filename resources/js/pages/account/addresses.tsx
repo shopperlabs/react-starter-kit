@@ -1,12 +1,7 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import {
-  Check,
-  CreditCard,
-  MoreHorizontal,
-  Trash2,
-  Truck,
-} from 'lucide-react';
+import { Check, CreditCard, MoreHorizontal, Trash2, Truck } from 'lucide-react';
 import { useState } from 'react';
+import AddressController from '@/actions/App/Http/Controllers/Account/AddressController';
 import Card from '@/components/shop/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -25,8 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import AddressController from '@/actions/App/Http/Controllers/Account/AddressController';
-import { AddressType, type Address } from '@/types/shop';
+import { AddressType } from '@/types/shop';
+import type { Address } from '@/types/shop';
 
 type CountryOption = { id: number; name: string; cca2: string };
 
@@ -100,6 +95,7 @@ function AccountAddresses({ addresses, countries }: Props) {
         form.reset();
       },
     };
+
     if (editing) {
       form.patch(AddressController.update.url(editing.id), opts);
     } else {
@@ -108,7 +104,10 @@ function AccountAddresses({ addresses, countries }: Props) {
   }
 
   function destroy(address: Address): void {
-    if (!window.confirm('Do you really want to delete this address?')) return;
+    if (!window.confirm('Do you really want to delete this address?')) {
+      return;
+    }
+
     router.delete(AddressController.destroy.url(address.id), {
       preserveScroll: true,
     });
@@ -238,10 +237,7 @@ function AccountAddresses({ addresses, countries }: Props) {
                           <DropdownMenuItem
                             onClick={() => setDefaultBilling(address)}
                           >
-                            <CreditCard
-                              className="size-4"
-                              aria-hidden="true"
-                            />
+                            <CreditCard className="size-4" aria-hidden="true" />
                             Set as default billing
                           </DropdownMenuItem>
                         )}
@@ -398,7 +394,9 @@ function AccountAddresses({ addresses, countries }: Props) {
                       type="radio"
                       value={AddressType.SHIPPING}
                       checked={form.data.type === AddressType.SHIPPING}
-                      onChange={() => form.setData('type', AddressType.SHIPPING)}
+                      onChange={() =>
+                        form.setData('type', AddressType.SHIPPING)
+                      }
                       className="border-zinc-300 text-zinc-900 focus:ring-zinc-900 dark:border-zinc-600"
                     />
                     Shipping address

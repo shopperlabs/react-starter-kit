@@ -23,7 +23,10 @@ export function formatPercentage(value: number, locale = 'en-US'): string {
 }
 
 export function stripHtml(html: string | null | undefined): string {
-  if (!html) return '';
+  if (!html) {
+    return '';
+  }
+
   return html
     .replace(/<[^>]*>/g, '')
     .replace(/\s+/g, ' ')

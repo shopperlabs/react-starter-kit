@@ -7,6 +7,7 @@ namespace App\Actions\Product;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Exception;
+use Illuminate\Database\Eloquent\Collection;
 use Shopper\Core\Enum\FieldType;
 
 final class BuildVariantOptions
@@ -49,7 +50,7 @@ final class BuildVariantOptions
      */
     private function buildVariantMap(Product $product): array
     {
-        /** @var \Illuminate\Database\Eloquent\Collection<int, ProductVariant> $variants */
+        /** @var Collection<int, ProductVariant> $variants */
         $variants = $product->variants;
 
         return $variants->map(fn (ProductVariant $variant): array => [

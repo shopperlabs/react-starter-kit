@@ -5,10 +5,11 @@ import { formatMoney } from '@/lib/format';
 import { dashboard } from '@/routes';
 import { orders as accountOrders } from '@/routes/account';
 import * as shop from '@/routes/shop';
+import { OrderStatus } from '@/types/shop';
+import type { PaymentStatus, ShippingStatus } from '@/types/shop';
 
-type OrderShipping = {
-  price?: number | null;
-  carrier?: { name?: string | null } | null;
+type OrderCarrier = {
+  name: string;
 };
 
 type OrderItem = {
@@ -40,15 +41,16 @@ type Order = {
   id: number;
   number: string;
   created_at: string;
-  status: string;
-  payment_status: string;
-  shipping_status: string;
+  status: OrderStatus;
+  payment_status: PaymentStatus;
+  shipping_status: ShippingStatus;
   price_amount: number;
   tax_amount: number | null;
   currency_code: string;
+  shipping_amount: number | null;
   items: OrderItem[];
   shipping_address: Address | null;
-  shipping_option?: OrderShipping | null;
+  shipping_carrier?: OrderCarrier | null;
 };
 
 function thumbnail(item: OrderItem): string | null {
@@ -60,11 +62,12 @@ function formatDate(value: string): string {
     month: 'short',
     day: '2-digit',
     year: 'numeric',
+    timeZone: 'UTC',
   });
 }
 
 function AccountOrderShow({ order }: { order: Order }) {
-  const shippingPrice = order.shipping_option?.price ?? 0;
+  const shippingPrice = order.shipping_amount ?? 0;
   const itemsTotal =
     order.price_amount - (order.tax_amount ?? 0) - shippingPrice;
 
@@ -102,7 +105,7 @@ function AccountOrderShow({ order }: { order: Order }) {
       </div>
 
       <div className="mt-6 flex flex-wrap gap-2">
-        {order.status === 'cancelled' ? (
+        {order.status === OrderStatus.CANCELLED ? (
           <OrderStatusBadge status={order.status} type="order" />
         ) : (
           <>
@@ -159,10 +162,10 @@ function AccountOrderShow({ order }: { order: Order }) {
               <div className="flex justify-between">
                 <dt className="text-zinc-500">
                   Delivery
-                  {order.shipping_option?.carrier?.name && (
+                  {order.shipping_carrier && (
                     <span className="text-zinc-400">
                       {' '}
-                      ({order.shipping_option.carrier.name})
+                      ({order.shipping_carrier.name})
                     </span>
                   )}
                 </dt>

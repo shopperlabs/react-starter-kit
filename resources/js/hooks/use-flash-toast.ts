@@ -3,17 +3,34 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import type { FlashToast } from '@/types/ui';
 
+let pending: FlashToast | undefined;
+let show = (data: FlashToast): void => {
+  pending = data;
+};
+
+router.on('flash', (event) => {
+  const data = (event as CustomEvent).detail?.flash?.toast as
+    | FlashToast
+    | undefined;
+
+  if (data) {
+    show(data);
+  }
+});
+
 export function useFlashToast(): void {
   useEffect(() => {
-    return router.on('flash', (event) => {
-      const flash = (event as CustomEvent).detail?.flash;
-      const data = flash?.toast as FlashToast | undefined;
+    show = (data) => toast[data.type](data.message);
 
-      if (!data) {
-        return;
-      }
+    if (pending) {
+      show(pending);
+      pending = undefined;
+    }
 
-      toast[data.type](data.message);
-    });
+    return () => {
+      show = (data) => {
+        pending = data;
+      };
+    };
   }, []);
 }

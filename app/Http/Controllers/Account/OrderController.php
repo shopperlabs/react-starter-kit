@@ -29,7 +29,8 @@ final class OrderController extends Controller
         };
 
         return Inertia::render('account/orders', [
-            'orders' => $query->latest()->paginate(10)->withQueryString(),
+            'orders' => $query->latest()->paginate(10)->withQueryString()
+                ->through(fn (Order $order): Order => $this->withoutPrivateFields($order)),
             'filters' => ['tab' => $tab],
         ]);
     }
@@ -42,14 +43,21 @@ final class OrderController extends Controller
             'items.product.media',
             'shippingAddress',
             'billingAddress',
-            'shippingOption.carrier',
+            'shippingCarrier:id,name',
         ]);
 
         $order->shippingAddress?->append('full_name');
         $order->billingAddress?->append('full_name');
 
         return Inertia::render('account/order-show', [
-            'order' => $order,
+            'order' => $this->withoutPrivateFields($order),
         ]);
+    }
+
+    private function withoutPrivateFields(Order $order): Order
+    {
+        $order->items->each->makeHidden('metadata');
+
+        return $order->makeHidden(['notes', 'metadata']);
     }
 }

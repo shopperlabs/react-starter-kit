@@ -1,12 +1,18 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { MapPin, ShoppingBag, User } from 'lucide-react';
 import Card from '@/components/shop/card';
-import { addresses as accountAddresses, orders as accountOrders } from '@/routes/account';
+import {
+  addresses as accountAddresses,
+  orders as accountOrders,
+} from '@/routes/account';
 import * as profile from '@/routes/profile';
 
 export default function Dashboard() {
   const page = usePage();
-  const user = page.props.auth.user as { first_name?: string; name?: string } | null;
+  const user = page.props.auth.user as {
+    first_name?: string;
+    name?: string;
+  } | null;
   const firstName = user?.first_name ?? user?.name ?? '';
 
   return (

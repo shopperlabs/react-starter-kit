@@ -11,7 +11,7 @@ import StorefrontLayout from '@/layouts/storefront-layout';
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
 createInertiaApp({
-  title: (title) => (title ? `${title} - ${appName}` : appName),
+  title: (title) => (title ? `${title} · ${appName}` : appName),
   layout: (name) => {
     switch (true) {
       case name === 'welcome':
@@ -39,7 +39,7 @@ createInertiaApp({
     );
   },
   progress: {
-    color: '#4B5563',
+    color: '#0d9488',
   },
 });
 

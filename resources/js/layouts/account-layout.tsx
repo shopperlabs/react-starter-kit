@@ -42,9 +42,7 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
                 href={item.href}
                 className={[
                   'inline-block text-sm hover:underline hover:decoration-2',
-                  isActive(item)
-                    ? 'font-medium text-zinc-900 dark:text-white'
-                    : 'text-zinc-500',
+                  isActive(item) ? 'font-medium text-primary' : 'text-zinc-500',
                 ].join(' ')}
               >
                 {item.label}
@@ -62,9 +60,7 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
                 href={item.href}
                 className={[
                   'inline-block text-sm hover:underline hover:decoration-2',
-                  isActive(item)
-                    ? 'font-medium text-zinc-900 dark:text-white'
-                    : 'text-zinc-500',
+                  isActive(item) ? 'font-medium text-primary' : 'text-zinc-500',
                 ].join(' ')}
               >
                 {item.label}
