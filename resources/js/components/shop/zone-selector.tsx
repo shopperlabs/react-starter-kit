@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Card from '@/components/shop/card';
 import {
   Dialog,
@@ -11,17 +11,23 @@ import type { CountryByZoneData } from '@/types/shop';
 
 export default function ZoneSelector() {
   const { zone, availableZones, changeZone } = useShop();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!zone && availableZones.length > 1);
+  const [previous, setPrevious] = useState({ zone, availableZones });
 
-  useEffect(() => {
-    if (!zone && availableZones.length > 1) setOpen(true);
-  }, [zone, availableZones]);
+  if (previous.zone !== zone || previous.availableZones !== availableZones) {
+    setPrevious({ zone, availableZones });
+
+    if (!zone && availableZones.length > 1) {
+      setOpen(true);
+    }
+  }
 
   const grouped = useMemo<Record<string, CountryByZoneData[]>>(() => {
     return availableZones.reduce<Record<string, CountryByZoneData[]>>(
       (acc, country) => {
         const key = country.zoneName;
         (acc[key] ??= []).push(country);
+
         return acc;
       },
       {},

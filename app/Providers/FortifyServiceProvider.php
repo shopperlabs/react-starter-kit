@@ -6,8 +6,11 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Actions\ZoneSessionManager;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +19,7 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Shopper\Cart\CartSessionManager;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -26,6 +30,19 @@ class FortifyServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Keep the guest cart when the customer logs in, in the zone the customer browses.
+        Event::listen(Login::class, static function (Login $event): void {
+            $carts = resolve(CartSessionManager::class);
+            $carts->associate($event->user);
+
+            $cart = $carts->current();
+            $zone = ZoneSessionManager::getSession();
+
+            if ($cart && $zone && $cart->zone_id !== $zone->zoneId) {
+                rescue(fn () => ZoneSessionManager::moveCart($cart, $zone));
+            }
+        });
+
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();

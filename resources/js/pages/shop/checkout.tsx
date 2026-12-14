@@ -1,12 +1,19 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Check, ChevronRight, Lock, ShoppingBag } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Card from '@/components/shop/card';
 import Container from '@/components/shop/container';
 import StripePaymentForm from '@/components/shop/stripe-payment-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useShop } from '@/hooks/use-shop';
 import { formatMoney } from '@/lib/format';
 import * as checkout from '@/routes/shop/checkout';
@@ -21,6 +28,7 @@ type ShippingAddressForm = {
   city: string;
   state: string;
   phone_number: string;
+  country_id: number | null;
 };
 
 type Props = {
@@ -29,7 +37,8 @@ type Props = {
   savedAddresses: Address[];
   shippingAddress: ShippingAddressForm | null;
   deliveryOptions: DeliveryOption[];
-  selectedDeliveryOption: string | number | null;
+  deliveryWarnings: string[];
+  selectedDeliveryOption: string | null;
   paymentOptions: Array<{
     id: number;
     title: string;
@@ -51,18 +60,35 @@ const steps = [
   { n: 3 as const, label: 'Payment' },
 ];
 
+function subscribeToNothing(): () => void {
+  return () => {};
+}
+
 function ShopCheckout(props: Props) {
-  const { currency, taxLabel, zone } = useShop();
+  const { taxLabel, zone } = useShop();
+  const currency = props.cart.currency_code;
+  const { errors } = usePage().props;
   const step = props.step;
 
   const maxStep = useMemo<1 | 2 | 3>(() => {
-    if (props.selectedDeliveryOption !== null) return 3;
-    if (props.shippingAddress) return 2;
-    return 1;
+    if (props.shippingAddress?.country_id == null) {
+      return 1;
+    }
+
+    if (props.selectedDeliveryOption !== null) {
+      return 3;
+    }
+
+    return 2;
   }, [props.selectedDeliveryOption, props.shippingAddress]);
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(
     null,
+  );
+
+  const zoneCountries = props.cart.zone?.countries ?? [];
+  const sessionCountry = zoneCountries.find(
+    (country) => country.cca2 === zone?.country_code,
   );
 
   const addressForm = useForm<ShippingAddressForm>({
@@ -74,10 +100,27 @@ function ShopCheckout(props: Props) {
     city: props.shippingAddress?.city ?? '',
     state: props.shippingAddress?.state ?? '',
     phone_number: props.shippingAddress?.phone_number ?? '',
+    country_id:
+      props.shippingAddress?.country_id ??
+      (sessionCountry ? Number(sessionCountry.id) : null),
   });
 
-  const shippingForm = useForm<{ service_code: string | number }>({
-    service_code: props.selectedDeliveryOption ?? '',
+  const selectedCountry = zoneCountries.find(
+    (country) => Number(country.id) === addressForm.data.country_id,
+  );
+  const addressErrors: Partial<Record<keyof ShippingAddressForm, string>> = {
+    ...addressForm.errors,
+    country_id: addressForm.errors.country_id ?? errors.country_id,
+  };
+
+  function fieldErrorProps(field: keyof ShippingAddressForm) {
+    return addressErrors[field]
+      ? { 'aria-invalid': true, 'aria-describedby': `${field}-error` }
+      : {};
+  }
+
+  const shippingForm = useForm<{ shipping_option_id: string }>({
+    shipping_option_id: props.selectedDeliveryOption ?? '',
   });
 
   const paymentForm = useForm<{ payment_method_id: number | null }>({
@@ -85,9 +128,8 @@ function ShopCheckout(props: Props) {
   });
 
   const selectedDelivery =
-    props.deliveryOptions.find(
-      (o) => o.service_code === props.selectedDeliveryOption,
-    ) ?? null;
+    props.deliveryOptions.find((o) => o.id === props.selectedDeliveryOption) ??
+    null;
   const currentPaymentMethod =
     props.paymentOptions.find(
       (m) => m.id === paymentForm.data.payment_method_id,
@@ -95,31 +137,40 @@ function ShopCheckout(props: Props) {
   const isStripeSelected = currentPaymentMethod?.driver === 'stripe';
 
   const [preparingStripe, setPreparingStripe] = useState(false);
-  const [stripeMounted, setStripeMounted] = useState(false);
-
-  useEffect(() => {
-    if (isStripeSelected && props.stripeData) setStripeMounted(true);
-  }, [isStripeSelected, props.stripeData]);
+  const hydrated = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     const id = paymentForm.data.payment_method_id;
-    if (!id) return;
+
+    if (!id) {
+      return;
+    }
+
     const method = props.paymentOptions.find((m) => m.id === id) ?? null;
-    if (!method) return;
+
+    if (!method) {
+      return;
+    }
 
     if (method.driver === 'stripe' && !props.stripeData) {
-      setPreparingStripe(true);
       router.post(
         checkout.preparePayment.url(),
         { payment_method_id: id },
-        { preserveScroll: true, onFinish: () => setPreparingStripe(false) },
+        {
+          preserveScroll: true,
+          onStart: () => setPreparingStripe(true),
+          onFinish: () => setPreparingStripe(false),
+        },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paymentForm.data.payment_method_id]);
 
-  const total =
-    (props.cartContext?.total ?? 0) + (selectedDelivery?.amount ?? 0);
+  const total = props.cartContext?.total ?? 0;
 
   function selectAddress(address: Address): void {
     setSelectedAddressId(address.id);
@@ -132,6 +183,7 @@ function ShopCheckout(props: Props) {
       city: address.city,
       state: address.state ?? '',
       phone_number: address.phone_number ?? '',
+      country_id: address.country_id,
     });
   }
 
@@ -141,8 +193,14 @@ function ShopCheckout(props: Props) {
   }
 
   function goToStep(target: 1 | 2 | 3): void {
-    if (target === step) return;
-    if (target > maxStep) return;
+    if (target === step) {
+      return;
+    }
+
+    if (target > maxStep) {
+      return;
+    }
+
     router.get(
       checkout.index.url(),
       { step: target },
@@ -165,7 +223,9 @@ function ShopCheckout(props: Props) {
   }
 
   function lineImage(line: Cart['lines'][number]): string | null {
-    return line.purchasable.thumbnail ?? line.purchasable.images?.[0]?.url ?? null;
+    return (
+      line.purchasable.thumbnail ?? line.purchasable.images?.[0]?.url ?? null
+    );
   }
 
   function lineName(line: Cart['lines'][number]): string {
@@ -202,7 +262,7 @@ function ShopCheckout(props: Props) {
                     className={[
                       'flex size-7 items-center justify-center rounded-full text-xs font-bold',
                       step === s.n
-                        ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
+                        ? 'bg-primary text-primary-foreground'
                         : step > s.n
                           ? 'bg-green-100 text-green-600'
                           : 'bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500',
@@ -244,7 +304,7 @@ function ShopCheckout(props: Props) {
                           className={[
                             'rounded-xl text-left transition',
                             selectedAddressId === address.id
-                              ? 'ring-2 ring-zinc-900 dark:ring-white'
+                              ? 'ring-2 ring-primary'
                               : 'ring-1 ring-zinc-200 hover:ring-zinc-400 dark:ring-zinc-700 dark:hover:ring-zinc-500',
                           ].join(' ')}
                           onClick={() => selectAddress(address)}
@@ -294,14 +354,18 @@ function ShopCheckout(props: Props) {
                       <Label htmlFor="first_name">First name</Label>
                       <Input
                         id="first_name"
+                        {...fieldErrorProps('first_name')}
                         value={addressForm.data.first_name}
                         onChange={(e) =>
                           addressForm.setData('first_name', e.target.value)
                         }
                       />
-                      {addressForm.errors.first_name && (
-                        <p className="text-xs text-red-600">
-                          {addressForm.errors.first_name}
+                      {addressErrors.first_name && (
+                        <p
+                          id="first_name-error"
+                          className="text-xs text-red-600"
+                        >
+                          {addressErrors.first_name}
                         </p>
                       )}
                     </div>
@@ -309,14 +373,18 @@ function ShopCheckout(props: Props) {
                       <Label htmlFor="last_name">Last name</Label>
                       <Input
                         id="last_name"
+                        {...fieldErrorProps('last_name')}
                         value={addressForm.data.last_name}
                         onChange={(e) =>
                           addressForm.setData('last_name', e.target.value)
                         }
                       />
-                      {addressForm.errors.last_name && (
-                        <p className="text-xs text-red-600">
-                          {addressForm.errors.last_name}
+                      {addressErrors.last_name && (
+                        <p
+                          id="last_name-error"
+                          className="text-xs text-red-600"
+                        >
+                          {addressErrors.last_name}
                         </p>
                       )}
                     </div>
@@ -326,14 +394,18 @@ function ShopCheckout(props: Props) {
                     <Label htmlFor="street_address">Address</Label>
                     <Input
                       id="street_address"
+                      {...fieldErrorProps('street_address')}
                       value={addressForm.data.street_address}
                       onChange={(e) =>
                         addressForm.setData('street_address', e.target.value)
                       }
                     />
-                    {addressForm.errors.street_address && (
-                      <p className="text-xs text-red-600">
-                        {addressForm.errors.street_address}
+                    {addressErrors.street_address && (
+                      <p
+                        id="street_address-error"
+                        className="text-xs text-red-600"
+                      >
+                        {addressErrors.street_address}
                       </p>
                     )}
                   </div>
@@ -344,6 +416,7 @@ function ShopCheckout(props: Props) {
                     </Label>
                     <Input
                       id="street_address_plus"
+                      {...fieldErrorProps('street_address_plus')}
                       value={addressForm.data.street_address_plus}
                       onChange={(e) =>
                         addressForm.setData(
@@ -352,6 +425,14 @@ function ShopCheckout(props: Props) {
                         )
                       }
                     />
+                    {addressErrors.street_address_plus && (
+                      <p
+                        id="street_address_plus-error"
+                        className="text-xs text-red-600"
+                      >
+                        {addressErrors.street_address_plus}
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
@@ -359,14 +440,15 @@ function ShopCheckout(props: Props) {
                       <Label htmlFor="city">City</Label>
                       <Input
                         id="city"
+                        {...fieldErrorProps('city')}
                         value={addressForm.data.city}
                         onChange={(e) =>
                           addressForm.setData('city', e.target.value)
                         }
                       />
-                      {addressForm.errors.city && (
-                        <p className="text-xs text-red-600">
-                          {addressForm.errors.city}
+                      {addressErrors.city && (
+                        <p id="city-error" className="text-xs text-red-600">
+                          {addressErrors.city}
                         </p>
                       )}
                     </div>
@@ -374,14 +456,18 @@ function ShopCheckout(props: Props) {
                       <Label htmlFor="postal_code">Postal code</Label>
                       <Input
                         id="postal_code"
+                        {...fieldErrorProps('postal_code')}
                         value={addressForm.data.postal_code}
                         onChange={(e) =>
                           addressForm.setData('postal_code', e.target.value)
                         }
                       />
-                      {addressForm.errors.postal_code && (
-                        <p className="text-xs text-red-600">
-                          {addressForm.errors.postal_code}
+                      {addressErrors.postal_code && (
+                        <p
+                          id="postal_code-error"
+                          className="text-xs text-red-600"
+                        >
+                          {addressErrors.postal_code}
                         </p>
                       )}
                     </div>
@@ -389,24 +475,57 @@ function ShopCheckout(props: Props) {
                       <Label htmlFor="state">State / Province</Label>
                       <Input
                         id="state"
+                        {...fieldErrorProps('state')}
                         value={addressForm.data.state}
                         onChange={(e) =>
                           addressForm.setData('state', e.target.value)
                         }
                       />
-                      {addressForm.errors.state && (
-                        <p className="text-xs text-red-600">
-                          {addressForm.errors.state}
+                      {addressErrors.state && (
+                        <p id="state-error" className="text-xs text-red-600">
+                          {addressErrors.state}
                         </p>
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="country">Country</Label>
-                      <Input
-                        id="country"
-                        value={zone?.country_name ?? ''}
-                        readOnly
-                      />
+                      <Label htmlFor="country_id">Country</Label>
+                      <Select
+                        value={addressForm.data.country_id?.toString() ?? ''}
+                        onValueChange={(v) =>
+                          addressForm.setData(
+                            'country_id',
+                            v ? Number(v) : null,
+                          )
+                        }
+                      >
+                        <SelectTrigger
+                          id="country_id"
+                          {...fieldErrorProps('country_id')}
+                          className="w-full"
+                        >
+                          <SelectValue placeholder="Select a country">
+                            {selectedCountry?.name}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {zoneCountries.map((country) => (
+                            <SelectItem
+                              key={country.id}
+                              value={country.id.toString()}
+                            >
+                              {country.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {addressErrors.country_id && (
+                        <p
+                          id="country_id-error"
+                          className="text-xs text-red-600"
+                        >
+                          {addressErrors.country_id}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -414,12 +533,21 @@ function ShopCheckout(props: Props) {
                     <Label htmlFor="phone_number">Phone (optional)</Label>
                     <Input
                       id="phone_number"
+                      {...fieldErrorProps('phone_number')}
                       type="tel"
                       value={addressForm.data.phone_number}
                       onChange={(e) =>
                         addressForm.setData('phone_number', e.target.value)
                       }
                     />
+                    {addressErrors.phone_number && (
+                      <p
+                        id="phone_number-error"
+                        className="text-xs text-red-600"
+                      >
+                        {addressErrors.phone_number}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex">
@@ -456,35 +584,39 @@ function ShopCheckout(props: Props) {
                   <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
                     Delivery Method
                   </h2>
-                  {shippingForm.errors.service_code && (
+                  {shippingForm.errors.shipping_option_id && (
                     <p className="text-xs text-red-600">
-                      {shippingForm.errors.service_code}
+                      {shippingForm.errors.shipping_option_id}
                     </p>
                   )}
+                  {props.deliveryWarnings.map((warning) => (
+                    <p key={warning} className="text-xs text-amber-600">
+                      {warning}
+                    </p>
+                  ))}
 
                   <div className="flex flex-col gap-3">
                     {props.deliveryOptions.map((option) => (
                       <label
-                        key={option.service_code}
+                        key={option.id}
                         className={[
                           'flex cursor-pointer items-center justify-between gap-4 rounded-xl p-4 transition',
-                          shippingForm.data.service_code === option.service_code
-                            ? 'ring-2 ring-zinc-900 dark:ring-white'
+                          shippingForm.data.shipping_option_id === option.id
+                            ? 'ring-2 ring-primary'
                             : 'ring-1 ring-zinc-200 hover:ring-zinc-300 dark:ring-zinc-700',
                         ].join(' ')}
                       >
                         <input
                           type="radio"
-                          name="service_code"
-                          value={option.service_code}
+                          name="shipping_option_id"
+                          value={option.id}
                           checked={
-                            shippingForm.data.service_code ===
-                            option.service_code
+                            shippingForm.data.shipping_option_id === option.id
                           }
                           onChange={() =>
                             shippingForm.setData(
-                              'service_code',
-                              option.service_code,
+                              'shipping_option_id',
+                              option.id,
                             )
                           }
                           className="sr-only"
@@ -499,7 +631,7 @@ function ShopCheckout(props: Props) {
                           )}
                           <div className="flex flex-col">
                             <span className="font-heading text-sm font-medium text-zinc-900 dark:text-white">
-                              {option.service_name}
+                              {option.name}
                             </span>
                             {option.estimated_days ? (
                               <span className="text-sm text-zinc-500">
@@ -523,7 +655,7 @@ function ShopCheckout(props: Props) {
                     <Button
                       type="submit"
                       disabled={
-                        !shippingForm.data.service_code ||
+                        !shippingForm.data.shipping_option_id ||
                         shippingForm.processing
                       }
                     >
@@ -544,11 +676,13 @@ function ShopCheckout(props: Props) {
                   </p>
                 </div>
 
-                {paymentForm.errors.payment_method_id && (
-                  <p className="text-xs text-red-600">
-                    {paymentForm.errors.payment_method_id}
-                  </p>
-                )}
+                {[errors.payment_method_id, errors.payment, errors.order]
+                  .filter(Boolean)
+                  .map((message) => (
+                    <p key={message} className="text-sm text-red-600">
+                      {message}
+                    </p>
+                  ))}
 
                 {props.paymentOptions.length === 0 ? (
                   <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -560,6 +694,7 @@ function ShopCheckout(props: Props) {
                       {props.paymentOptions.map((method) => {
                         const selected =
                           paymentForm.data.payment_method_id === method.id;
+
                         return (
                           <label
                             key={method.id}
@@ -575,12 +710,12 @@ function ShopCheckout(props: Props) {
                                 className={[
                                   'inline-flex size-4 items-center justify-center rounded-full border-2 transition',
                                   selected
-                                    ? 'border-zinc-900 dark:border-white'
+                                    ? 'border-primary'
                                     : 'border-zinc-300 dark:border-zinc-600',
                                 ].join(' ')}
                               >
                                 {selected && (
-                                  <span className="size-2 rounded-full bg-zinc-900 dark:bg-white" />
+                                  <span className="size-2 rounded-full bg-primary" />
                                 )}
                               </span>
                               <input
@@ -621,13 +756,14 @@ function ShopCheckout(props: Props) {
                           <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
                         </div>
 
-                        {stripeMounted && (
+                        {hydrated && (
                           <StripePaymentForm
                             key={props.stripeData.client_secret}
                             clientSecret={props.stripeData.client_secret}
                             publishableKey={props.stripeData.publishable_key}
                             returnUrl={props.stripeData.return_url}
                             total={total}
+                            currency={currency}
                           />
                         )}
                       </div>

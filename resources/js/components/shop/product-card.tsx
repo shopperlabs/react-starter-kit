@@ -5,11 +5,12 @@ import type { Product } from '@/types/shop';
 
 export default function ProductCard({ product }: { product: Product }) {
   const thumbnail = product.thumbnail ?? product.images?.[0]?.url ?? null;
-  const price = product.prices[0] ?? null;
+  const price = product.prices?.[0] ?? null;
+  const amount = price?.amount ?? null;
   const percentage =
-    price?.compare_amount && price.compare_amount > price.amount
+    amount !== null && price?.compare_amount && price.compare_amount > amount
       ? Math.round(
-          ((price.compare_amount - price.amount) / price.compare_amount) * 100,
+          ((price.compare_amount - amount) / price.compare_amount) * 100,
         )
       : null;
 
@@ -24,7 +25,7 @@ export default function ProductCard({ product }: { product: Product }) {
             className="size-full object-cover object-center transition duration-300 group-hover:scale-105"
           />
         )}
-        {percentage !== null && (
+        {!!percentage && (
           <span className="absolute top-3 left-3 inline-flex items-center rounded-full bg-red-500 px-2.5 py-0.5 text-xs font-medium text-white">
             -{percentage}%
           </span>

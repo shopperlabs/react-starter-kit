@@ -4,96 +4,90 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Shop;
 
-use App\Actions\Checkout\BuildShippingPackages;
+use App\Actions\Checkout\CompleteCheckout;
+use App\Actions\Checkout\CreatePaymentSession;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
-use App\Actions\CreateOrder;
 use App\Actions\ZoneSessionManager;
-use App\CheckoutSession;
+use App\Exceptions\CheckoutException;
+use App\Exceptions\ShippingAddressOutsideZoneException;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\StripeReturnController;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
+use Shopper\Cart\Models\Cart;
+use Shopper\Core\Contracts\PaymentSessionGateway;
 use Shopper\Core\Enum\AddressType;
-use Shopper\Core\Enum\PaymentStatus;
-use Shopper\Core\Models\Order;
-use Shopper\Payment\Enum\TransactionStatus;
-use Shopper\Payment\Enum\TransactionType;
-use Shopper\Payment\Facades\Payment;
-use Shopper\Payment\Models\PaymentTransaction;
+use Shopper\Core\Exceptions\PaymentProviderUnavailableException;
+use Shopper\Payment\DataTransferObjects\PaymentResult;
 use Shopper\Payment\Services\PaymentProcessingService;
-use Stripe\StripeClient;
 use Throwable;
 
+/**
+ * Addresses, delivery option, payment method and payment session all live on
+ * the cart, so the checkout survives a refresh and the order is built from it.
+ */
 final class CheckoutController extends Controller
 {
     public function index(Request $request): RedirectResponse|Response
     {
-        $cart = resolve(CartSessionManager::class)->current();
+        $cart = $this->cart();
 
-        if (! $cart || $cart->lines->isEmpty()) {
+        if (! $cart) {
             return redirect()->route('shop.cart');
         }
 
-        $cart->load(['lines.purchasable.media']);
-        $context = resolve(CartManager::class)->calculate($cart);
+        $cart->load(['lines.purchasable.media', 'zone.countries', 'paymentMethod']);
 
-        $checkoutCartId = session()->get('checkout_cart_id');
+        $deliveryRates = resolve(FetchDeliveryRates::class);
+        $shipsToZone = $deliveryRates->shipsToZone($cart);
 
-        if ($checkoutCartId !== null && $checkoutCartId !== $cart->id) {
-            session()->forget([CheckoutSession::KEY, 'stripe_payment', 'stripe_intent_id', 'checkout_cart_id']);
-        }
-        session()->put('checkout_cart_id', $cart->id);
-
-        $checkout = session()->get(CheckoutSession::KEY, []);
-        $shippingAddress = data_get($checkout, 'shipping_address');
-        $shippingOption = data_get($checkout, 'shipping_option.0');
-        $payment = data_get($checkout, 'payment.0');
-
-        $deliveryOptions = [];
-
-        if ($shippingAddress) {
-            $packages = resolve(BuildShippingPackages::class)->handle();
-            $deliveryOptions = resolve(FetchDeliveryRates::class)->handle($shippingAddress, $packages);
+        if (! $shipsToZone && $this->paymentCollected($cart)) {
+            return redirect()->route('shop.checkout.stripe-return', ['payment_intent' => $cart->payment_session['reference']]);
         }
 
-        $paymentOptions = [];
-
-        if ($countryId = data_get($shippingAddress, 'country_id')) {
-            $paymentOptions = resolve(FetchPaymentMethods::class)->handle($countryId);
-        }
+        $delivery = $shipsToZone
+            ? $deliveryRates->handle($cart)
+            : ['options' => [], 'warnings' => []];
 
         $maxStep = match (true) {
-            (bool) $shippingOption => 3,
-            (bool) $shippingAddress => 2,
-            default => 1,
+            ! $shipsToZone => 1,
+            $cart->shipping_option_id !== null => 3,
+            default => 2,
         };
 
-        $requestedStep = $request->integer('step', $maxStep);
-        $step = min(max($requestedStep, 1), $maxStep);
+        $step = min(max($request->integer('step', $maxStep), 1), $maxStep);
+        $payment = $step === 3 ? $this->stripePayment($cart) : null;
 
-        $stripeData = session()->get('stripe_payment');
+        if ($payment && in_array($payment->status, StripeReturnController::PAID_STATUSES, true)) {
+            return redirect()->route('shop.checkout.stripe-return', ['payment_intent' => $payment->reference]);
+        }
 
         return Inertia::render('shop/checkout', [
-            'cart' => $cart,
-            'cartContext' => $context,
-            'savedAddresses' => Auth::user()?->addresses()->with('country')->get() ?? [],
-            'shippingAddress' => $shippingAddress,
-            'deliveryOptions' => $deliveryOptions,
-            'selectedDeliveryOption' => $shippingOption['id'] ?? null,
-            'paymentOptions' => $paymentOptions,
-            'selectedPaymentMethod' => $payment['id'] ?? null,
+            'cart' => $cart->makeHidden('payment_session'),
+            'cartContext' => cart_context($cart),
+            'savedAddresses' => Auth::user()->addresses()
+                ->whereIn('country_id', $cart->zone?->countries->modelKeys() ?? [])
+                ->with('country')
+                ->get(),
+            'shippingAddress' => $this->shippingAddress($cart, $shipsToZone),
+            'deliveryOptions' => $delivery['options'],
+            'deliveryWarnings' => $delivery['warnings'],
+            'selectedDeliveryOption' => $cart->shipping_option_id,
+            'paymentOptions' => $cart->zone ? resolve(FetchPaymentMethods::class)->handle($cart->zone) : [],
+            'selectedPaymentMethod' => $cart->payment_method_id ? (int) $cart->payment_method_id : null,
             'step' => $step,
-            'stripeData' => $stripeData ? [
-                'client_secret' => $stripeData['client_secret'],
-                'publishable_key' => $stripeData['publishable_key'],
+            'stripeData' => $payment?->clientSecret ? [
+                'client_secret' => $payment->clientSecret,
+                'publishable_key' => (string) config('shopper.stripe.publishable_key'),
                 'return_url' => route('shop.checkout.stripe-return'),
             ] : null,
         ]);
@@ -101,6 +95,14 @@ final class CheckoutController extends Controller
 
     public function saveShippingAddress(Request $request): RedirectResponse
     {
+        $cart = $this->cart();
+
+        if (! $cart) {
+            return redirect()->route('shop.cart');
+        }
+
+        $request->merge(['country_id' => $request->input('country_id') ?? ZoneSessionManager::getSession()?->countryId]);
+
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
@@ -110,342 +112,230 @@ final class CheckoutController extends Controller
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
             'phone_number' => ['nullable', 'string', 'max:20'],
+            'country_id' => ['required', 'integer', Rule::in($cart->zone?->countries->modelKeys() ?? [])],
         ]);
 
-        $zone = ZoneSessionManager::getSession();
-        $data['country_id'] = $zone?->countryId;
+        $address = [
+            'first_name' => $data['first_name'],
+            'last_name' => $data['last_name'],
+            'address_1' => $data['street_address'],
+            'address_2' => $data['street_address_plus'] ?? null,
+            'postal_code' => $data['postal_code'],
+            'city' => $data['city'],
+            'state' => $data['state'] ?? null,
+            'phone' => $data['phone_number'] ?? null,
+            'country_id' => $data['country_id'],
+        ];
 
-        session()->put(CheckoutSession::SHIPPING_ADDRESS, $data);
+        $manager = resolve(CartManager::class);
+        $manager->addAddress($cart, AddressType::Shipping, $address);
+        $manager->addAddress($cart, AddressType::Billing, $address);
 
-        if ($cart = resolve(CartSessionManager::class)->current()) {
-            resolve(CartManager::class)->addAddress($cart, AddressType::Shipping, [
-                'first_name' => $data['first_name'],
-                'last_name' => $data['last_name'],
-                'address_1' => $data['street_address'],
-                'address_2' => $data['street_address_plus'] ?? null,
-                'postal_code' => $data['postal_code'],
-                'city' => $data['city'],
-                'phone' => $data['phone_number'] ?? null,
-                'country_id' => $zone?->countryId,
-            ]);
-        }
-
-        return redirect()->route('shop.checkout.index');
+        return redirect()->route('shop.checkout.index', ['step' => 2]);
     }
 
     public function saveShippingOption(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'service_code' => ['required'],
+            'shipping_option_id' => ['required', 'string'],
         ]);
 
-        $shippingAddress = session()->get(CheckoutSession::SHIPPING_ADDRESS);
+        $cart = $this->cart();
 
-        if (! $shippingAddress) {
-            return redirect()->route('shop.checkout.index');
-        }
-
-        $packages = resolve(BuildShippingPackages::class)->handle();
-        $deliveryOptions = resolve(FetchDeliveryRates::class)->handle($shippingAddress, $packages);
-
-        $selected = collect($deliveryOptions)
-            ->first(fn (array $option): bool => (string) $option['service_code'] === (string) $data['service_code']);
-
-        if (! $selected) {
-            return back()->withErrors(['service_code' => __('Selected option is no longer available.')]);
-        }
-
-        session()->forget(CheckoutSession::SHIPPING_OPTION);
-        session()->push(CheckoutSession::SHIPPING_OPTION, [
-            'id' => $selected['service_code'],
-            'name' => $selected['service_name'],
-            'price' => (int) $selected['amount'],
-            'service_code' => $selected['service_code'],
-            'carrier_code' => $selected['carrier_code'],
-            'currency' => $selected['currency'],
-            'estimated_days' => $selected['estimated_days'],
-        ]);
-
-        return redirect()->route('shop.checkout.index');
-    }
-
-    /**
-     * Save payment method selection. If Stripe driver, create PaymentIntent (no order created yet).
-     * Order is created only after Stripe confirmPayment succeeds (stripeReturn) or COD placeOrder.
-     */
-    public function preparePayment(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'payment_method_id' => ['required', 'integer'],
-        ]);
-
-        [$selectedMethod, $error] = $this->resolveSelectedMethod($data['payment_method_id']);
-
-        if ($error) {
-            return $error;
-        }
-
-        session()->forget(CheckoutSession::PAYMENT);
-        session()->push(CheckoutSession::PAYMENT, $selectedMethod);
-
-        if (($selectedMethod['driver'] ?? null) !== 'stripe') {
-            session()->forget(['stripe_payment', 'stripe_intent_id']);
-
-            return redirect()->route('shop.checkout.index', ['step' => 3]);
-        }
-
-        $cart = resolve(CartSessionManager::class)->current();
-
-        if (! $cart || $cart->lines->isEmpty()) {
+        if (! $cart) {
             return redirect()->route('shop.cart');
         }
 
-        $context = resolve(CartManager::class)->calculate($cart);
+        $deliveryRates = resolve(FetchDeliveryRates::class);
 
-        $shippingOption = data_get(session()->get(CheckoutSession::KEY), 'shipping_option.0');
-        $shippingPrice = (int) data_get($shippingOption, 'price', 0);
-
-        $amount = (int) $context->total + $shippingPrice;
-
-        try {
-            $result = Payment::driver('stripe')->initiatePayment(
-                amount: $amount,
-                currency: $cart->currency_code,
-                context: [
-                    'metadata' => [
-                        'cart_id' => $cart->id,
-                        'customer_id' => Auth::id() ?? 0,
-                    ],
-                ],
-            );
-        } catch (Throwable $e) {
-            report($e);
-
-            return back()->withErrors(['payment' => __('Unable to prepare payment. Please try again.')]);
+        if (! $deliveryRates->shipsToZone($cart)) {
+            return $this->paymentCollected($cart)
+                ? redirect()->route('shop.checkout.stripe-return', ['payment_intent' => $cart->payment_session['reference']])
+                : $this->backToAddress();
         }
 
-        if (! $result->success || ! $result->clientSecret) {
-            return back()->withErrors(['payment' => $result->message ?? __('Payment preparation failed.')]);
+        $option = collect($deliveryRates->handle($cart)['options'])
+            ->firstWhere('id', $data['shipping_option_id']);
+
+        if (! $option) {
+            return back()->withErrors(['shipping_option_id' => __('Selected option is no longer available.')]);
         }
 
-        $intentId = explode('_secret_', $result->clientSecret)[0] ?? null;
-
-        session()->put('stripe_payment', [
-            'client_secret' => $result->clientSecret,
-            'publishable_key' => $result->data['publishable_key']
-                ?? config('shopper.payment.drivers.stripe.credentials.publishable_key'),
-        ]);
-        session()->put('stripe_intent_id', $intentId);
+        resolve(CartManager::class)->setShippingMethod($cart, $option['id'], (int) $option['amount'], $option['name']);
 
         return redirect()->route('shop.checkout.index', ['step' => 3]);
     }
 
     /**
-     * COD path: places the order immediately. Stripe path uses stripeReturn instead.
+     * Stripe: pin the method on the cart and open (or resume) the intent for
+     * the current total. The order is created on the Stripe return.
      */
-    public function placeOrder(Request $request): RedirectResponse
+    public function preparePayment(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'payment_method_id' => ['required', 'integer'],
-        ]);
+        $cart = $this->cart();
 
-        [$selectedMethod, $error] = $this->resolveSelectedMethod($data['payment_method_id']);
+        if (! $cart) {
+            return redirect()->route('shop.cart');
+        }
 
-        if ($error) {
+        if ($error = $this->selectPaymentMethod($request, $cart)) {
             return $error;
         }
 
-        if (($selectedMethod['driver'] ?? null) === 'stripe') {
-            return back()->withErrors(['payment' => __('Use the Stripe payment form to complete this order.')]);
+        if ($cart->paymentMethod?->driver === 'stripe') {
+            try {
+                $payment = resolve(CreatePaymentSession::class)->handle($cart);
+            } catch (CartCompletedException) {
+                return redirect()->route('shop.checkout.success', ['order' => $cart->refresh()->order_id]);
+            } catch (ShippingAddressOutsideZoneException) {
+                return $this->backToAddress();
+            } catch (CheckoutException $exception) {
+                return back()->withErrors(['payment' => $exception->getMessage()]);
+            }
+
+            if (in_array($payment->status, StripeReturnController::PAID_STATUSES, true)) {
+                return redirect()->route('shop.checkout.stripe-return', ['payment_intent' => $payment->reference]);
+            }
         }
 
-        session()->forget(CheckoutSession::PAYMENT);
-        session()->push(CheckoutSession::PAYMENT, $selectedMethod);
+        return redirect()->route('shop.checkout.index', ['step' => 3]);
+    }
+
+    /**
+     * Manual methods (cash on delivery, bank transfer): the order is created now.
+     */
+    public function placeOrder(Request $request): RedirectResponse
+    {
+        $cart = $this->cart();
+
+        if (! $cart) {
+            return redirect()->route('shop.cart');
+        }
+
+        if ($error = $this->selectPaymentMethod($request, $cart)) {
+            return $error;
+        }
+
+        if ($cart->paymentMethod?->driver === 'stripe') {
+            return back()->withErrors(['payment' => __('Use the card form to complete this order.')]);
+        }
 
         try {
-            $order = resolve(CreateOrder::class)->handle();
-            $result = resolve(PaymentProcessingService::class)->initiate($order);
+            $order = resolve(CompleteCheckout::class)->handle($cart);
 
-            session()->forget(CheckoutSession::KEY);
-
-            if (! $result->success) {
-                return redirect()
-                    ->route('shop.checkout.success', ['order' => $order->id])
-                    ->with('error', $result->message ?? __('Payment initiation failed.'));
+            if ($order->wasRecentlyCreated) {
+                resolve(PaymentProcessingService::class)->initiate($order);
             }
 
-            if ($result->redirectUrl) {
-                return redirect()->away($result->redirectUrl);
-            }
+            resolve(CartSessionManager::class)->forget();
 
             return redirect()->route('shop.checkout.success', ['order' => $order->id]);
-        } catch (Throwable $e) {
-            report($e);
+        } catch (ShippingAddressOutsideZoneException) {
+            return $this->backToAddress();
+        } catch (CheckoutException $exception) {
+            return back()->withErrors(['order' => $exception->getMessage()]);
+        } catch (LockTimeoutException) {
+            return back()->withErrors(['order' => __('Your order is being processed, please check your orders in a moment.')]);
+        } catch (Throwable $exception) {
+            report($exception);
 
             return back()->withErrors(['order' => __('An error occurred while placing your order. Please try again.')]);
         }
     }
 
-    /**
-     * Stripe redirects here after confirmPayment. Verify intent succeeded, then create order.
-     */
-    public function stripeReturn(Request $request): RedirectResponse
+    private function cart(): ?Cart
     {
-        $intentId = (string) $request->query('payment_intent', '');
-        $redirectStatus = (string) $request->query('redirect_status', '');
-        $sessionIntentId = session()->get('stripe_intent_id');
+        $cart = resolve(CartSessionManager::class)->current();
 
-        if ($intentId === '' || $intentId !== $sessionIntentId) {
-            return redirect()->route('shop.checkout.index')
-                ->withErrors(['payment' => __('Invalid payment session.')]);
-        }
+        return $cart && $cart->lines->isNotEmpty() ? $cart : null;
+    }
 
-        $lock = Cache::lock('stripe.return.'.$intentId, 15);
-
+    private function paymentCollected(Cart $cart): bool
+    {
         try {
-            $lock->block(10);
-        } catch (LockTimeoutException) {
-            return redirect()->route('shop.checkout.index')
-                ->withErrors(['payment' => __('Your payment is still being processed. Please wait a moment.')]);
-        }
+            return $cart->holdsProviderPaymentSession()
+                && resolve(PaymentSessionGateway::class)->collected($cart->payment_session) === true;
+        } catch (PaymentProviderUnavailableException $exception) {
+            report($exception);
+            Inertia::flash('toast', ['type' => 'error', 'message' => __('The payment provider is unavailable, please try again in a moment.')]);
 
-        try {
-            return $this->finalizeStripeReturn($intentId, $redirectStatus);
-        } finally {
-            $lock->release();
+            return false;
         }
     }
 
-    private function finalizeStripeReturn(string $intentId, string $redirectStatus): RedirectResponse
+    private function backToAddress(): RedirectResponse
     {
-        $existingTransaction = PaymentTransaction::query()
-            ->where('reference', $intentId)
-            ->first();
+        return redirect()->route('shop.checkout.index', ['step' => 1])
+            ->withErrors(['country_id' => (new ShippingAddressOutsideZoneException)->getMessage()]);
+    }
 
-        if ($existingTransaction) {
-            session()->forget(['stripe_payment', 'stripe_intent_id', CheckoutSession::KEY, 'checkout_cart_id']);
+    private function selectPaymentMethod(Request $request, Cart $cart): ?RedirectResponse
+    {
+        $data = $request->validate([
+            'payment_method_id' => ['required', 'integer'],
+        ]);
 
-            return redirect()->route('shop.checkout.success', ['order' => $existingTransaction->order_id]);
+        $available = $cart->zone
+            && collect(resolve(FetchPaymentMethods::class)->handle($cart->zone))->contains('id', $data['payment_method_id']);
+
+        if (! $available) {
+            return back()->withErrors(['payment_method_id' => __('Selected payment method is no longer available.')]);
         }
 
-        $intentStatus = $this->fetchStripeIntent($intentId);
+        $manager = resolve(CartManager::class);
+        $manager->setPaymentMethod($cart, (int) $data['payment_method_id']);
+        $manager->setEmail($cart, Auth::user()->email);
 
-        if (! in_array($intentStatus, ['succeeded', 'requires_capture', 'processing'], true)) {
-            session()->forget(['stripe_payment', 'stripe_intent_id']);
+        $cart->load('paymentMethod');
 
-            return redirect()->route('shop.checkout.index', ['step' => 3])
-                ->withErrors(['payment' => __('Payment was not completed. Please try again.').' ('.($redirectStatus ?: 'unknown').')']);
-        }
-
-        try {
-            $order = DB::transaction(function () use ($intentId, $intentStatus): Order {
-                $order = resolve(CreateOrder::class)->handle();
-                $this->attachStripeIntentToOrder($order, $intentId, $intentStatus);
-
-                return $order;
-            });
-        } catch (Throwable $e) {
-            report($e);
-
-            return redirect()->route('shop.cart')->withErrors(['order' => __('Order creation failed after payment.')]);
-        }
-
-        session()->forget(['stripe_payment', 'stripe_intent_id', CheckoutSession::KEY, 'checkout_cart_id']);
-        resolve(CartSessionManager::class)->forget();
-
-        return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+        return null;
     }
 
     /**
-     * @return array{0: array<string, mixed>|null, 1: RedirectResponse|null}
+     * The shipping address saved on the cart, mapped to the form fields.
+     *
+     * @return array<string, int|string|null>|null
      */
-    private function resolveSelectedMethod(int $paymentMethodId): array
+    private function shippingAddress(Cart $cart, bool $shipsToZone): ?array
     {
-        $shippingAddress = session()->get(CheckoutSession::SHIPPING_ADDRESS);
-        $countryId = data_get($shippingAddress, 'country_id');
+        $address = $cart->shippingAddress();
 
-        if (! $countryId) {
-            return [null, redirect()->route('shop.checkout.index')];
+        if (! $address) {
+            return null;
         }
 
-        $paymentOptions = resolve(FetchPaymentMethods::class)->handle($countryId);
-        $selected = collect($paymentOptions)
-            ->first(fn (array $method): bool => $method['id'] === $paymentMethodId);
-
-        if (! $selected) {
-            return [null, back()->withErrors(['payment_method_id' => __('Selected payment method is no longer available.')])];
-        }
-
-        return [$selected, null];
+        return [
+            'first_name' => $address->first_name ?? '',
+            'last_name' => $address->last_name ?? '',
+            'street_address' => $address->address_1 ?? '',
+            'street_address_plus' => $address->address_2 ?? '',
+            'postal_code' => $address->postal_code ?? '',
+            'city' => $address->city ?? '',
+            'state' => $address->state ?? '',
+            'phone_number' => $address->phone ?? '',
+            'country_id' => $shipsToZone ? $address->country_id : null,
+        ];
     }
 
-    private function attachStripeIntentToOrder(Order $order, string $intentId, ?string $status): void
+    /**
+     * Resume the intent pinned on the cart, or open a new one when the total
+     * changed since, so the card form always charges the current total.
+     */
+    private function stripePayment(Cart $cart): ?PaymentResult
     {
-        $secret = (string) config('shopper.payment.drivers.stripe.credentials.secret_key');
-
-        if ($secret !== '') {
-            try {
-                (new StripeClient($secret))->paymentIntents->update($intentId, [
-                    'metadata' => [
-                        'order_id' => $order->id,
-                        'order_number' => $order->number,
-                    ],
-                ]);
-            } catch (Throwable) {
-                // Non-blocking
-            }
-        }
-
-        $paymentStatus = match ($status) {
-            'succeeded' => PaymentStatus::Paid,
-            'requires_capture' => PaymentStatus::Authorized,
-            default => PaymentStatus::Pending,
-        };
-
-        $order->update(['payment_status' => $paymentStatus]);
-
-        $transactionStatus = match ($status) {
-            'succeeded' => TransactionStatus::Success,
-            default => TransactionStatus::Pending,
-        };
-
-        $transactionType = match ($status) {
-            'succeeded' => TransactionType::Capture,
-            'requires_capture' => TransactionType::Authorize,
-            default => TransactionType::Initiate,
-        };
-
-        PaymentTransaction::query()->updateOrCreate(
-            [
-                'order_id' => $order->id,
-                'reference' => $intentId,
-            ],
-            [
-                'payment_method_id' => $order->payment_method_id,
-                'driver' => 'stripe',
-                'type' => $transactionType,
-                'amount' => $order->price_amount,
-                'currency_code' => $order->currency_code,
-                'status' => $transactionStatus,
-                'metadata' => ['stripe_status' => $status],
-            ],
-        );
-    }
-
-    private function fetchStripeIntent(string $intentId): ?string
-    {
-        $secret = (string) config('shopper.payment.drivers.stripe.credentials.secret_key');
-
-        if ($secret === '') {
+        if ($cart->paymentMethod?->driver !== 'stripe' || $cart->payment_session === null) {
             return null;
         }
 
         try {
-            return (new StripeClient($secret))
-                ->paymentIntents
-                ->retrieve($intentId)
-                ->status;
-        } catch (Throwable) {
+            return resolve(CreatePaymentSession::class)->handle($cart);
+        } catch (CheckoutException $exception) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => $exception->getMessage()]);
+
+            return null;
+        } catch (Throwable $exception) {
+            report($exception);
+
             return null;
         }
     }

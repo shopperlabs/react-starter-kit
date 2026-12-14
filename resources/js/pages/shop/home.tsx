@@ -37,7 +37,7 @@ function ShopHome({
               <div className="mt-8 flex items-center gap-4">
                 <Link
                   href={shop.index.url()}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
                 >
                   Shop Now
                   <ArrowRight className="size-4" aria-hidden="true" />

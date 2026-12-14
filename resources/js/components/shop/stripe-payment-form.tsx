@@ -1,38 +1,85 @@
+import {
+  Elements,
+  PaymentElement,
+  useElements,
+  useStripe,
+} from '@stripe/react-stripe-js';
 import { Lock } from 'lucide-react';
-import { useRef } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useShop } from '@/hooks/use-shop';
-import { useStripeElements } from '@/hooks/use-stripe-elements';
 import { formatMoney } from '@/lib/format';
+import { stripe } from '@/lib/stripe';
 
 type Props = {
   clientSecret: string;
   publishableKey: string;
   returnUrl: string;
   total?: number;
+  currency: string;
 };
 
 export default function StripePaymentForm({
   clientSecret,
   publishableKey,
+  ...props
+}: Props) {
+  const dark = document.documentElement.classList.contains('dark');
+
+  return (
+    <Elements
+      stripe={stripe(publishableKey)}
+      options={{
+        clientSecret,
+        appearance: {
+          theme: dark ? 'night' : 'stripe',
+          variables: { colorPrimary: '#0d9488' },
+        },
+      }}
+    >
+      <PaymentForm {...props} />
+    </Elements>
+  );
+}
+
+function PaymentForm({
   returnUrl,
   total,
-}: Props) {
-  const mountRef = useRef<HTMLDivElement | null>(null);
-  const { currency, taxLabel } = useShop();
-
-  const { submitting, error, confirm } = useStripeElements(
-    { clientSecret, publishableKey },
-    mountRef,
-  );
+  currency,
+}: Pick<Props, 'returnUrl' | 'total' | 'currency'>) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const { taxLabel } = useShop();
+  const [ready, setReady] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function pay(): Promise<void> {
-    await confirm(returnUrl);
+    if (!stripe || !elements) {
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+
+    // Only returns on failure: on success Stripe redirects to the return URL.
+    const result = await stripe.confirmPayment({
+      elements,
+      confirmParams: { return_url: returnUrl },
+    });
+
+    setSubmitting(false);
+    setError(result.error.message ?? 'Payment failed.');
   }
 
   return (
     <div className="space-y-4">
-      <div ref={mountRef} className="min-h-[240px]" />
+      <div className="min-h-[240px]">
+        <PaymentElement
+          onReady={() => setReady(true)}
+          onLoadError={() => setError('Unable to load the payment form.')}
+        />
+      </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
@@ -46,7 +93,7 @@ export default function StripePaymentForm({
               </span>
             </div>
           )}
-          <Button type="button" disabled={submitting} onClick={pay}>
+          <Button type="button" disabled={!ready || submitting} onClick={pay}>
             {submitting ? 'Processing...' : 'Pay now'}
           </Button>
         </div>

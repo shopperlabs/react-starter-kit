@@ -8,10 +8,12 @@ import { Button } from '@/components/ui/button';
 import { useCart } from '@/hooks/use-cart';
 import { home } from '@/routes';
 import * as shop from '@/routes/shop';
-import type { Product, VariantOptions } from '@/types/shop';
+import type { Product, ProductVariant, VariantOptions } from '@/types/shop';
 
 type Props = {
-  product: Product;
+  product: Omit<Product, 'variants'> & {
+    variants?: Array<ProductVariant & { stock: number }>;
+  };
   variantOptions: VariantOptions | null;
 };
 
@@ -35,12 +37,20 @@ function ShopProduct({ product, variantOptions }: Props) {
   const hasVariants = Boolean(variantOptions?.hasStructuredAttributes);
 
   const selectedVariantId = useMemo<number | null>(() => {
-    if (!variantOptions || !hasVariants) return null;
+    if (!variantOptions || !hasVariants) {
+      return null;
+    }
+
     const required = variantOptions.productOptions.length;
-    if (Object.keys(selectedOptions).length !== required) return null;
+
+    if (Object.keys(selectedOptions).length !== required) {
+      return null;
+    }
+
     const key = Object.values(selectedOptions)
       .sort((a, b) => a - b)
       .join('-');
+
     return variantOptions.variantIndex[key] ?? null;
   }, [variantOptions, hasVariants, selectedOptions]);
 
@@ -59,11 +69,14 @@ function ShopProduct({ product, variantOptions }: Props) {
       if (selectedVariant) {
         return selectedVariant.stock <= 0 && !selectedVariant.allow_backorder;
       }
+
       return (product.variants ?? []).every(
         (v) => v.stock <= 0 && !v.allow_backorder,
       );
     }
+
     const stock = (product as { stock?: number }).stock ?? 0;
+
     return stock <= 0 && !product.allow_backorder;
   }, [hasVariants, selectedVariant, product]);
 
@@ -74,7 +87,10 @@ function ShopProduct({ product, variantOptions }: Props) {
     setSelectedOptions((prev) => ({ ...prev, [optionId]: valueId }));
 
   const addToCart = (): void => {
-    if (adding || outOfStock) return;
+    if (adding || outOfStock) {
+      return;
+    }
+
     setAdding(true);
     cart.add({
       product_id: product.id,
@@ -129,10 +145,8 @@ function ShopProduct({ product, variantOptions }: Props) {
                     key={url}
                     type="button"
                     className={[
-                      'aspect-square overflow-hidden rounded-lg bg-zinc-100 ring-2 ring-transparent focus:ring-zinc-900 dark:bg-zinc-800 dark:focus:ring-white',
-                      activeImage === url
-                        ? 'ring-zinc-900 dark:ring-white'
-                        : '',
+                      'aspect-square overflow-hidden rounded-lg bg-zinc-100 ring-2 ring-transparent focus:ring-primary dark:bg-zinc-800',
+                      activeImage === url ? 'ring-primary' : '',
                     ].join(' ')}
                     onClick={() => setActiveImage(url)}
                   >
@@ -177,6 +191,7 @@ function ShopProduct({ product, variantOptions }: Props) {
                           option.id,
                           value.id,
                         );
+
                         if (option.type === 'colorpicker') {
                           return (
                             <button
@@ -185,7 +200,7 @@ function ShopProduct({ product, variantOptions }: Props) {
                               className={[
                                 'size-8 rounded-full border-2 transition',
                                 selected
-                                  ? 'border-zinc-900 ring-2 ring-zinc-900 ring-offset-2 dark:border-white dark:ring-white'
+                                  ? 'border-primary ring-2 ring-primary ring-offset-2 dark:ring-offset-zinc-900'
                                   : available
                                     ? 'border-zinc-300 hover:border-zinc-500 dark:border-zinc-600'
                                     : 'cursor-not-allowed border-zinc-200 opacity-30 dark:border-zinc-700',
@@ -203,6 +218,7 @@ function ShopProduct({ product, variantOptions }: Props) {
                             </button>
                           );
                         }
+
                         return (
                           <button
                             key={value.id}
@@ -210,7 +226,7 @@ function ShopProduct({ product, variantOptions }: Props) {
                             className={[
                               'rounded-lg border px-4 py-2 text-sm font-medium transition',
                               selected
-                                ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900'
+                                ? 'border-primary bg-primary text-primary-foreground'
                                 : available
                                   ? 'border-zinc-300 text-zinc-900 hover:border-zinc-500 dark:border-zinc-600 dark:text-white dark:hover:border-zinc-400'
                                   : 'cursor-not-allowed border-zinc-200 text-zinc-300 dark:border-zinc-700 dark:text-zinc-600',

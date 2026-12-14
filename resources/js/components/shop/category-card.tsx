@@ -8,7 +8,7 @@ export default function CategoryCard({ category }: { category: Category }) {
       href={shop.category.url({ category: category.slug })}
       className="group relative flex flex-col items-center"
     >
-      <div className="relative size-24 overflow-hidden rounded-full bg-zinc-100 ring-2 ring-transparent transition group-hover:ring-zinc-900 dark:bg-zinc-800 dark:group-hover:ring-white">
+      <div className="relative size-24 overflow-hidden rounded-full bg-zinc-100 ring-2 ring-transparent transition group-hover:ring-primary dark:bg-zinc-800">
         {category.thumbnail && (
           <img
             src={category.thumbnail}

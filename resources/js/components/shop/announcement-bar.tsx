@@ -9,7 +9,9 @@ export default function AnnouncementBar({
 }) {
   const [dismissed, setDismissed] = useState(false);
 
-  if (!message || dismissed) return null;
+  if (!message || dismissed) {
+    return null;
+  }
 
   return (
     <div className="relative bg-zinc-900 dark:bg-white">

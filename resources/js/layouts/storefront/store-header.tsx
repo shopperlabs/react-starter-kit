@@ -2,24 +2,25 @@ import { Link, usePage } from '@inertiajs/react';
 import { Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useState } from 'react';
 import AnnouncementBar from '@/components/shop/announcement-bar';
-import BrandIcon from '@/components/shop/brand-icon';
+import BrandLogo from '@/components/shop/brand-logo';
 import Container from '@/components/shop/container';
 import { useShop } from '@/hooks/use-shop';
 import { dashboard, home, login, logout, register } from '@/routes';
 import * as shop from '@/routes/shop';
-import type { NavCategory } from '@/types/shop';
 
 export default function StoreHeader() {
   const page = usePage();
   const { cartCount } = useShop();
   const [mobileOpen, setMobileOpen] = useState(false);
   const currentUrl = page.url ?? '';
-  const navCategories = (page.props.shop?.nav_categories ??
-    []) as NavCategory[];
+  const navCategories = page.props.shop.nav_categories;
   const user = page.props.auth?.user;
 
   const isActive = (path: string): boolean => {
-    if (path === '/') return currentUrl === '/' || currentUrl === '';
+    if (path === '/') {
+      return currentUrl === '/' || currentUrl === '';
+    }
+
     return currentUrl.startsWith(path);
   };
 
@@ -46,7 +47,7 @@ export default function StoreHeader() {
           </button>
 
           <Link href={home.url()} className="flex items-center gap-2">
-            <BrandIcon className="size-8 fill-current text-black dark:text-white" />
+            <BrandLogo />
           </Link>
 
           <nav role="navigation" className="hidden items-center gap-6 lg:flex">
@@ -104,7 +105,7 @@ export default function StoreHeader() {
             >
               <ShoppingBag className="size-5" aria-hidden="true" />
               {cartCount > 0 && (
-                <span className="absolute -top-2 -right-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-zinc-900 px-1 text-[10px] font-medium text-white dark:bg-white dark:text-zinc-900">
+                <span className="absolute -top-2 -right-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
                   {cartCount}
                 </span>
               )}

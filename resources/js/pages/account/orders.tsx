@@ -1,11 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ShoppingBag } from 'lucide-react';
 import OrderStatusBadge from '@/components/account/order-status-badge';
+import Pagination from '@/components/shop/pagination';
 import { Button } from '@/components/ui/button';
 import { formatMoney } from '@/lib/format';
 import { orders as accountOrders } from '@/routes/account';
 import { show as ordersShow } from '@/routes/account/orders';
 import * as shop from '@/routes/shop';
+import { OrderStatus, ShippingStatus } from '@/types/shop';
+import type { PaymentStatus } from '@/types/shop';
 
 type OrderItem = {
   id: number;
@@ -35,9 +38,9 @@ type Order = {
   updated_at: string;
   price_amount: number;
   currency_code: string;
-  status: string;
-  payment_status: string;
-  shipping_status: string;
+  status: OrderStatus;
+  payment_status: PaymentStatus;
+  shipping_status: ShippingStatus;
   shipping_address: Address | null;
   items: OrderItem[];
 };
@@ -63,12 +66,18 @@ const tabs = [
 
 function formatDate(value: string, format: 'short' | 'long' = 'long'): string {
   const date = new Date(value);
+
   return format === 'short'
-    ? date.toLocaleDateString('en-US', { month: 'short', day: '2-digit' })
+    ? date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: '2-digit',
+        timeZone: 'UTC',
+      })
     : date.toLocaleDateString('en-US', {
         month: 'short',
         day: '2-digit',
         year: 'numeric',
+        timeZone: 'UTC',
       });
 }
 
@@ -78,19 +87,33 @@ function itemThumbnail(item: OrderItem): string | null {
 
 function shippingLabel(order: Order): string {
   const date = formatDate(order.updated_at, 'short');
-  if (order.shipping_status === 'delivered') return `Delivered ${date}`;
+
+  if (order.shipping_status === ShippingStatus.DELIVERED) {
+    return `Delivered ${date}`;
+  }
+
   if (
-    order.shipping_status === 'shipped' ||
-    order.shipping_status === 'partially_shipped'
-  )
+    order.shipping_status === ShippingStatus.SHIPPED ||
+    order.shipping_status === ShippingStatus.PARTIALLY_SHIPPED
+  ) {
     return `Shipped ${date}`;
+  }
+
   if (
-    order.shipping_status === 'returned' ||
-    order.shipping_status === 'partially_returned'
-  )
+    order.shipping_status === ShippingStatus.RETURNED ||
+    order.shipping_status === ShippingStatus.PARTIALLY_RETURNED
+  ) {
     return 'Returned';
-  if (order.status === 'cancelled') return 'Cancelled';
-  if (order.status === 'completed') return `Completed ${date}`;
+  }
+
+  if (order.status === OrderStatus.CANCELLED) {
+    return 'Cancelled';
+  }
+
+  if (order.status === OrderStatus.COMPLETED) {
+    return `Completed ${date}`;
+  }
+
   return 'Processing';
 }
 
@@ -129,7 +152,7 @@ function AccountOrders({ orders, filters }: Props) {
               className={[
                 'rounded-md px-3 py-1.5 text-sm font-medium transition',
                 activeTab === tab.value
-                  ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
+                  ? 'bg-primary text-primary-foreground'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white',
               ].join(' ')}
               onClick={() => changeTab(tab.value)}
@@ -206,7 +229,7 @@ function AccountOrders({ orders, filters }: Props) {
                     </span>
                     <Link
                       href={ordersShow.url(order.id)}
-                      className="text-sm font-medium text-zinc-900 hover:underline dark:text-white"
+                      className="text-sm font-medium text-primary hover:underline"
                     >
                       View order details
                     </Link>
@@ -218,7 +241,7 @@ function AccountOrders({ orders, filters }: Props) {
                     <h3 className="font-heading text-base font-semibold text-zinc-900 dark:text-white">
                       {shippingLabel(order)}
                     </h3>
-                    {order.status === 'cancelled' ? (
+                    {order.status === OrderStatus.CANCELLED ? (
                       <OrderStatusBadge status={order.status} type="order" />
                     ) : (
                       <>
@@ -289,31 +312,7 @@ function AccountOrders({ orders, filters }: Props) {
             ))}
           </div>
 
-          {orders.last_page > 1 && (
-            <nav
-              className="mt-8 flex justify-center gap-1"
-              aria-label="Pagination"
-            >
-              {orders.links.map((link) => (
-                <Link
-                  key={link.label}
-                  href={link.url ?? '#'}
-                  className={[
-                    'inline-flex h-9 min-w-9 items-center justify-center rounded-md px-3 text-sm transition',
-                    link.active
-                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
-                      : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800',
-                    link.url === null && 'pointer-events-none opacity-40',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  dangerouslySetInnerHTML={{
-                    __html: link.label,
-                  }}
-                />
-              ))}
-            </nav>
-          )}
+          {orders.last_page > 1 && <Pagination links={orders.links} />}
         </>
       )}
     </>

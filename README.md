@@ -26,7 +26,7 @@ A complete, production-ready storefront for [Shopper](https://laravelshopper.dev
 
 ### Cart & Checkout
 
-- **Shopping cart** with quantity management and real-time totals
+- **Shopping cart** with quantity management, promotion codes and real-time totals
 - **Multi-step checkout** (Shipping address, Delivery options, Payment)
 - **Saved addresses** selection and new address form
 - **Carrier rate calculation** with real shipping providers
@@ -65,9 +65,11 @@ A complete, production-ready storefront for [Shopper](https://laravelshopper.dev
 
 ## Requirements
 
-- PHP ^8.4
+- PHP ^8.3
 - Laravel ^12.71 or ^13.40
-- Shopper ^2.11
+- Shopper ^3.0
+
+For Shopper 2.x, use the [`v1.1.2` release](https://github.com/shopperlabs/react-starter-kit/tree/v1.1.2).
 
 ## Installation
 
@@ -94,6 +96,35 @@ The installer will:
 4. Create the storage symlink
 5. Install npm dependencies and build assets
 
+## Configuration
+
+### Stripe
+
+Add your keys to `.env`, then enable the Stripe payment method in the Shopper admin for each zone:
+
+```dotenv
+PAYMENT_STRIPE_ENABLED=true
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_PUBLISHABLE_KEY=pk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_CAPTURE_METHOD=manual
+```
+
+Point a Stripe webhook endpoint to `https://your-store.test/webhooks/stripe` with the `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `refund.created` and `refund.updated` events. Locally, forward events with:
+
+```bash
+stripe listen --forward-to your-store.test/webhooks/stripe
+```
+
+### Scheduler and queue worker
+
+Shopper reconciles pending payments and releases abandoned orders on a schedule, and the reconciliation dispatches queued jobs. In production, run both:
+
+```bash
+* * * * * php /path/to/artisan schedule:run >> /dev/null 2>&1
+php artisan queue:work
+```
+
 ## What's Included
 
 ```
@@ -101,8 +132,9 @@ app/
 ├── Actions/           # Business logic (cart, checkout, products)
 ├── Concerns/          # Shared validation traits, InteractsWithStorefrontMedia
 ├── DTO/               # Data transfer objects (price, address, zone)
+├── Exceptions/        # CheckoutException, safe to show to the customer
 ├── Http/
-│   ├── Controllers/   # Shop, Account, Settings, Stripe webhook
+│   ├── Controllers/   # Shop, Account, Settings, Stripe return and payment webhooks
 │   └── Middleware/    # HandleInertiaRequests
 ├── Models/            # Extended Shopper models (Product, Category, Channel)
 ├── Providers/         # Fortify, TypeScript Transformer service providers
@@ -120,11 +152,13 @@ resources/
 
 routes/
 ├── web.php            # Storefront, checkout and account routes
-└── settings.php       # Profile and security routes
+├── settings.php       # Profile and security routes
+└── webhooks.php       # Payment provider webhooks, outside the web middleware
 
 tests/
 ├── Feature/Auth/      # Authentication tests
 ├── Feature/Settings/  # Profile and security tests
+├── Feature/Shop/      # Storefront, cart, checkout and Stripe checkout tests
 └── Feature/           # Dashboard test
 ```
 
@@ -142,14 +176,15 @@ All pages use shadcn/ui and Tailwind CSS. Edit any `.tsx` file under `resources/
 
 ### Checkout Flow
 
-The checkout is split into Actions (`app/Actions/Checkout/`) for easy modification:
+Addresses, delivery option, payment method and payment session are stored on the cart, so the checkout survives a refresh and the order is built from the cart. The steps are Actions in `app/Actions/Checkout/`:
 
-- `FetchDeliveryRates` — Shipping rate calculation
-- `FetchPaymentMethods` — Payment method loading
-- `BuildShippingPackages` — Package dimensions from cart
-- `ResolveZoneForCountry` — Zone resolution with caching
+- `FetchDeliveryRates`: shipping rates for the cart zone and address
+- `FetchPaymentMethods`: payment methods enabled for the zone
+- `BuildShippingPackages`: package dimensions from the cart lines
+- `CreatePaymentSession`: opens or resumes the provider payment for the current cart total
+- `CompleteCheckout`: turns the cart into an order. It is idempotent, re-quotes the delivery option and refuses a payment session that no longer matches the total
 
-Order creation is wrapped in `app/Actions/CreateOrder.php` with `Cache::lock` idempotency and cart owner verification.
+With Stripe, the order is created when Stripe sends the customer back (`StripeReturnController`). If the checkout refuses the order (stock, price, promotion, payment method or quantity), the payment is cancelled or refunded. Any other failure keeps the payment on the cart and tells the customer the order is being processed; `shopper:payments:reconcile` reports payments left without an order.
 
 ## Dependencies
 
@@ -159,7 +194,7 @@ Order creation is wrapped in `app/Actions/CreateOrder.php` with `Cache::lock` id
 | laravel/fortify | ^1.37 | Authentication backend |
 | laravel/wayfinder | ^0.1.14 | Typed route helpers |
 | spatie/laravel-typescript-transformer | ^3.2 | PHP to TypeScript types |
-| shopper/stripe | ^2.9 | Stripe payment driver |
+| shopper/stripe | ^3.0 | Stripe payment driver |
 
 ## License
 

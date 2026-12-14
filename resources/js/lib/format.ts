@@ -1,4 +1,7 @@
-import { isNoDivisionCurrency } from '@shopperlabs/shopper-types';
+import {
+  currencyDecimals,
+  isNoDivisionCurrency,
+} from '@shopperlabs/shopper-types';
 
 export { isNoDivisionCurrency };
 
@@ -7,7 +10,7 @@ export function formatMoney(
   currency: string,
   locale = 'en-US',
 ): string {
-  const value = isNoDivisionCurrency(currency) ? amount : amount / 100;
+  const value = amount / 10 ** currencyDecimals(currency);
 
   return new Intl.NumberFormat(locale, {
     style: 'currency',
@@ -23,7 +26,10 @@ export function formatPercentage(value: number, locale = 'en-US'): string {
 }
 
 export function stripHtml(html: string | null | undefined): string {
-  if (!html) return '';
+  if (!html) {
+    return '';
+  }
+
   return html
     .replace(/<[^>]*>/g, '')
     .replace(/\s+/g, ' ')

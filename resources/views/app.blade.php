@@ -30,7 +30,12 @@
             }
         </style>
 
-        <x-shopper::favicons />
+        <meta name="robots" content="index, follow" />
+        <link rel="canonical" href="{{ url()->current() }}" />
+
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
         @fonts
 
