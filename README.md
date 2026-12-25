@@ -66,7 +66,7 @@ A complete, production-ready storefront for [Shopper](https://laravelshopper.dev
 ## Requirements
 
 - PHP ^8.3
-- Laravel ^12.71 or ^13.40
+- Laravel ^12.77 or ^13.46
 - Shopper ^3.0
 
 For Shopper 2.x, use the [`v1.1.2` release](https://github.com/shopperlabs/react-starter-kit/tree/v1.1.2).
