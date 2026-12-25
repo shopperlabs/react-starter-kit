@@ -56,7 +56,7 @@ autoload_files:
 
 dependencies:
   inertiajs/inertia-laravel: ^3.0
-  laravel/fortify: ^1.37
+  laravel/fortify: ^1.45
   laravel/wayfinder: ^0.1.22
   shopper/stripe: ^3.0
   spatie/laravel-typescript-transformer: ^3.2

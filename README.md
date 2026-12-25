@@ -191,8 +191,8 @@ With Stripe, the order is created when Stripe sends the customer back (`StripeRe
 | Package | Version | Purpose |
 |---------|---------|---------|
 | inertiajs/inertia-laravel | ^3.0 | Inertia adapter |
-| laravel/fortify | ^1.37 | Authentication backend |
-| laravel/wayfinder | ^0.1.14 | Typed route helpers |
+| laravel/fortify | ^1.45 | Authentication backend |
+| laravel/wayfinder | ^0.1.22 | Typed route helpers |
 | spatie/laravel-typescript-transformer | ^3.2 | PHP to TypeScript types |
 | shopper/stripe | ^3.0 | Stripe payment driver |
 
