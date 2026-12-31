@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions;
 
 use App\DTO\CountryByZoneData;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -22,7 +23,7 @@ final class ZoneSessionManager
 
     public static function checkSession(): bool
     {
-        return session()->exists(self::KEY) && self::getSession() !== null;
+        return self::getSession() !== null;
     }
 
     public static function setSession(CountryByZoneData $zone): void
@@ -32,15 +33,13 @@ final class ZoneSessionManager
 
     public static function getSession(): ?CountryByZoneData
     {
+        $rows = resolve(GetCountriesByZone::class)->rows();
         $countryCode = session()->get(self::KEY);
 
-        if (! is_string($countryCode) || $countryCode === '') {
-            return null;
-        }
+        $row = Arr::first($rows, fn (array $row): bool => $row['country_code'] === $countryCode)
+            ?? (count($rows) === 1 ? $rows[0] : null);
 
-        return resolve(GetCountriesByZone::class)
-            ->handle()
-            ->firstWhere('countryCode', $countryCode);
+        return $row ? CountryByZoneData::fromArray($row) : null;
     }
 
     public static function setSessionForCountryCode(string $countryCode): ?CountryByZoneData
@@ -53,9 +52,7 @@ final class ZoneSessionManager
             return null;
         }
 
-        $current = self::getSession();
-
-        if ($current && $current->countryId === $zone->countryId) {
+        if (session()->get(self::KEY) === $zone->countryCode) {
             return $zone;
         }
 

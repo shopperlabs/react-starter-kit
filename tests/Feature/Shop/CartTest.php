@@ -271,3 +271,27 @@ it('keeps the zone and the cart together when the cart is being updated by anoth
         ->and($cart->payment_method_id)->toBe($this->paymentMethod->id)
         ->and(ZoneSessionManager::getSession()->currencyCode)->toBe('USD');
 });
+
+it('ships to the only country of the store before the customer picks one', function (): void {
+    session()->forget('zone_country_code');
+
+    expect(ZoneSessionManager::getSession()?->countryId)->toBe($this->country->id);
+
+    $this->zone->countries()->attach(Country::factory()->create(['cca2' => 'CA', 'name' => 'Canada']));
+    GetCountriesByZone::flush();
+
+    expect(ZoneSessionManager::getSession())->toBeNull();
+});
+
+it('finds the countries of a zone enabled just after a visit to the storefront', function (): void {
+    $this->zone->update(['is_enabled' => false]);
+    GetCountriesByZone::flush();
+
+    expect(resolve(GetCountriesByZone::class)->handle())->toBeEmpty();
+
+    $this->zone->update(['is_enabled' => true]);
+    $this->travel(11)->seconds();
+    app()->forgetScopedInstances();
+
+    expect(resolve(GetCountriesByZone::class)->handle())->toHaveCount(1);
+});
