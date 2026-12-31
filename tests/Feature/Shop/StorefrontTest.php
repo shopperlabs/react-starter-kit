@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Models\Category;
+use App\Models\Collection;
 use App\Models\Product;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Testing\AssertableInertia;
 
 it('renders the public storefront pages', function (string $route): void {
@@ -38,4 +40,22 @@ it('finds products by name', function (): void {
     $this->get(route('shop.search', ['q' => $this->product->name]))
         ->assertOk()
         ->assertSee($this->product->name);
+});
+
+it('shows the home page again from a cache that refuses PHP objects', function (): void {
+    config(['cache.default' => 'array', 'cache.stores.array.serialize' => true, 'cache.serializable_classes' => false]);
+    Cache::forgetDriver('array');
+    app()->forgetScopedInstances();
+    $this->product->update(['featured' => true]);
+    $category = Category::factory()->create(['is_enabled' => true, 'slug' => 'phones']);
+    $collection = Collection::factory()->create();
+    $category->products()->attach($this->product);
+    $collection->products()->attach($this->product);
+
+    foreach (['first', 'second'] as $visit) {
+        $this->get(route('home'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('featuredProducts.0.name', $this->product->name)
+            ->where('featuredCollections.0.name', $collection->name)
+            ->where('categories.0.name', $category->name));
+    }
 });

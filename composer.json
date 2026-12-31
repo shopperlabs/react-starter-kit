@@ -17,6 +17,9 @@
       "email": "arthur@shopperlabs.co"
     }
   ],
+  "require": {
+    "shopper/framework": "^3.0"
+  },
   "extra": {
     "shopper": {
       "name": "React Starter Kit",
